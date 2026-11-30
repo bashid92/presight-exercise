@@ -1,76 +1,40 @@
 # Presight User Directory — Runbook
 
-How to install, seed, run and test the application, locally and with Docker,
-plus the design decisions behind the API and the client.
-The architecture diagrams are in [ARCHITECTURE.md](ARCHITECTURE.md).
-
-## How to run
-
-Needs Node.js 20+ (or Docker).
-
-```bash
-npm install
-npm run dev
-```
-
-- Client: http://localhost:3000
-- API: http://localhost:5001 (seeds 3,000 users into SQLite on first start)
-
-With Docker:
-
-```bash
-docker compose up --build
-```
-
-Tests: `npm test`. The sections below have the full details.
+How to set up, seed and run the app locally and with Docker, plus a short
+summary of the design. The diagrams are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
-## 1. Quick start
+## 1. How to run
 
 ### Prerequisites
-- **Node.js** v20 or newer (tested on v22 and v24)
-- **npm** v9 or newer
-- **Docker** with Docker Compose v2 (optional, for the containerised run)
-
-### Project layout
-```text
-presight-execise/
-├── client/              React 19 + Vite + Tailwind CSS 4 (port 3000)
-├── server/              Node.js + Express 5 + better-sqlite3 (port 5001)
-│   └── data/            SQLite file, created on first run (git-ignored)
-├── docker-compose.yml
-├── ARCHITECTURE.md      diagrams
-└── RUNBOOK.md           this file
-```
+- **Node.js**: v20+ (tested on v22 and v24)
+- **npm**: v9+
+- **Docker & Docker Compose** (optional, for the containerised run)
 
 ---
 
-### Option A: run locally with npm
+### Option A: Run locally with npm
 
-#### 1. Install all dependencies
-The repo is an npm workspace, so one install at the root covers the client and the server:
+#### 1. Install dependencies
+From the root folder (one install covers the client and the server):
 ```bash
 npm install
 ```
 
 #### 2. Seed the database
-The database is SQLite (`server/data/presight.db`). This creates the tables and
-inserts **3,000** users, each with 0–10 hobbies:
+The database is SQLite (`server/data/presight.db`). Seed it with 3,000 users:
 ```bash
 npm run seed
 ```
-- The seed is deterministic (fixed random seed), so every run gives the same directory. The name, nationality and hobby lists are in `server/src/db/seedData.ts`.
-- Running it again wipes and re-creates the data.
-- Change the number of users with `SEED_COUNT`, e.g. `SEED_COUNT=10000 npm run seed`.
-- You can skip this step: if the database is empty when the server starts, the server seeds it itself.
+*(You can skip this: if the database is empty, the server seeds it on startup.)*
 
 #### 3. Start the server and the client
 ```bash
 npm run dev
 ```
-- **React client**: http://localhost:3000
-- **Node API server**: http://localhost:5001
+- **React client**: [http://localhost:3000](http://localhost:3000)
+- **Node API server**: [http://localhost:5001](http://localhost:5001)
 
 Or run them in two terminals:
 ```bash
@@ -81,91 +45,33 @@ npm run dev:server
 npm run dev:client
 ```
 
-The Vite dev server proxies `/api` to `http://localhost:5001`, so the browser
-only talks to `localhost:3000`.
-
-#### Running on other ports
-If 3000 or 5001 is already in use (for example another copy of the app is running):
+#### 4. Run the tests
 ```bash
-PORT=5002 npm run dev:server
-CLIENT_PORT=3002 API_PROXY_TARGET=http://localhost:5002 npm run dev:client
-```
-
-#### Production build without Docker
-```bash
-npm run build          # server → server/dist, client → client/dist
-npm --prefix server start
+npm test
 ```
 
 ---
 
-### Option B: run with Docker Compose
+### Option B: Run with Docker Compose
 
 ```bash
 docker compose up --build
 ```
 
-- **Client**: http://localhost:3000 (Nginx serves the built app and proxies `/api` to the server)
-- **Server**: http://localhost:5001 (Express + SQLite)
-- The SQLite file is kept in the named volume `presight-data`, so data survives restarts and rebuilds.
-- On first start the volume is empty and the server seeds 3,000 users automatically.
-- The client container waits until the server's `/api/health` check passes.
+- **Client**: [http://localhost:3000](http://localhost:3000) (Nginx serves the app and passes `/api` to the server)
+- **Server**: [http://localhost:5001](http://localhost:5001) (Express + SQLite, data kept in the `presight-data` volume)
 
-Stop:
+To stop:
 ```bash
 docker compose down
 ```
 
-Stop and delete the data (the next start re-seeds):
-```bash
-docker compose down -v
-```
-
-Re-seed a running container:
-```bash
-docker compose exec server node dist/db/seed.js
-```
-
 ---
 
-### Tests
-```bash
-npm test                       # both workspaces
-npm --prefix server test       # API tests (in-memory SQLite)
-npm --prefix client test       # URL state tests (Vitest)
-```
-
-The API tests seed an in-memory database and check, against the raw data:
-OR nationalities, AND hobbies, combined filters, facet counts, hasMore,
-validation errors, and that paging through every sort field in both directions
-returns each user exactly once in the right order.
-
-### Environment variables
-
-| Variable | Used by | Default | Meaning |
-|---|---|---|---|
-| `PORT` | server | `5001` | API port |
-| `DB_PATH` | server | `server/data/presight.db` | SQLite file (`:memory:` in tests) |
-| `SEED_COUNT` | server | `3000` | Users created by the seed |
-| `CORS_ORIGIN` | server | `*` | Allowed CORS origin |
-| `CLIENT_PORT` | client (dev) | `3000` | Vite dev server port |
-| `API_PROXY_TARGET` | client (dev) | `http://localhost:5001` | Where Vite proxies `/api` |
-| `VITE_API_URL` | client (build) | `/api` | API base URL baked into the build |
-
-### Troubleshooting
-- **`EADDRINUSE` / "Port 3000 is in use"**: another process holds the port; stop it or use the other-ports commands above.
-- **`better-sqlite3` was compiled against a different Node.js version**: you switched Node versions after installing; run `npm rebuild better-sqlite3`.
-- **Avatars do not load**: they come from `randomuser.me`; offline, each card falls back to the user's initials.
-- **Start over with fresh data**: stop the server, delete `server/data/`, start again (or run `npm run seed`).
-
----
-
-## 2. Architecture and data model
-
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the component, request-flow,
-deployment and data-model diagrams.
+## 2. Architecture & Data Model
 
 ### SQLite schema (`server/src/db/schema.sql`)
+Three tables: users, hobbies, and a join table linking them (many-to-many).
 
 ```sql
 CREATE TABLE IF NOT EXISTS users (
@@ -190,118 +96,65 @@ CREATE TABLE IF NOT EXISTS user_hobbies (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (hobby_id) REFERENCES hobbies(id) ON DELETE CASCADE
 );
-
-CREATE INDEX IF NOT EXISTS idx_users_first_name ON users(first_name COLLATE NOCASE);
-CREATE INDEX IF NOT EXISTS idx_users_last_name ON users(last_name COLLATE NOCASE);
-CREATE INDEX IF NOT EXISTS idx_users_nationality ON users(nationality COLLATE NOCASE);
-CREATE INDEX IF NOT EXISTS idx_users_age ON users(age);
-CREATE INDEX IF NOT EXISTS idx_user_hobbies_user_id ON user_hobbies(user_id);
-CREATE INDEX IF NOT EXISTS idx_user_hobbies_hobby_id ON user_hobbies(hobby_id);
-CREATE INDEX IF NOT EXISTS idx_hobbies_name ON hobbies(name COLLATE NOCASE);
 ```
+Indexes are on the sort columns (`first_name`, `last_name`, `nationality`, `age`) and on both columns of `user_hobbies`.
 
 ### Performance choices
-- **`better-sqlite3`**: synchronous native driver; for a local SQLite file it is faster than an async wrapper.
-- **WAL mode** (`PRAGMA journal_mode = WAL`): reads are not blocked by a write.
-- **Junction table** for hobbies: AND-matching and hobby counts are indexed joins, not string parsing.
-- **Seed in one transaction**: 3,000 users and ~15,000 hobby links insert in under 100 ms.
+- **`better-sqlite3`**: a fast synchronous driver for a local SQLite file.
+- **WAL mode**: reads are not blocked while a write is running.
+- **Join table for hobbies**: "has all these hobbies" and hobby counts are fast indexed joins, not text parsing.
 
 ---
 
-## 3. API
+## 3. API & Filter Logic
 
 ### `GET /api/users`
 
 | Parameter | Type | Description |
 |---|---|---|
-| `search` (or `q`) | string | Case-insensitive match on `first_name`, `last_name` or "first last" (max 100 chars) |
-| `nationalities` (or `nat`) | string | Comma-separated nationalities — **OR** |
-| `hobbies` (or `hob`) | string | Comma-separated hobbies — **AND** |
-| `sortField` (or `sort`) | string | `first_name` (default), `last_name`, `age`, `nationality` |
-| `sortOrder` (or `order`) | string | `asc` (default) or `desc` |
-| `page` | number | Page number, from 1 (default `1`) |
-| `limit` | number | Page size, 1–100 (default `24`) |
+| `search` / `q` | string | Case-insensitive search on `first_name` and `last_name` |
+| `nationalities` / `nat` | string | Comma-separated nationalities (**OR**) |
+| `hobbies` / `hob` | string | Comma-separated hobbies (**AND**) |
+| `sortField` / `sort` | string | `first_name`, `last_name`, `age` or `nationality` |
+| `sortOrder` / `order` | string | `asc` or `desc` |
+| `page` | number | Page number (default `1`) |
+| `limit` | number | Page size (default `24`, max `100`) |
 
-Invalid values (unknown sort field, `page=0`, `limit=1000`, …) return **400** with an `error` message.
-
-Example:
-```bash
-curl "http://localhost:5001/api/users?search=am&nationalities=Emirati,Indian&hobbies=Chess,Yoga&sortField=age&sortOrder=desc&page=1&limit=24"
-```
-
-Response:
-```json
-{
-  "data": [
-    {
-      "id": 42,
-      "avatar": "https://randomuser.me/api/portraits/men/12.jpg",
-      "first_name": "Amir",
-      "last_name": "Al-Shamsi",
-      "age": 61,
-      "nationality": "Emirati",
-      "hobbies": ["Chess", "Cooking", "Yoga"]
-    }
-  ],
-  "pagination": { "page": 1, "limit": 24, "total": 3, "totalPages": 1, "hasMore": false },
-  "facets": {
-    "topHobbies": [{ "value": "Chess", "count": 3 }],
-    "topNationalities": [{ "value": "Emirati", "count": 2 }]
-  }
-}
-```
-
-### `GET /api/users/facets`
-Same filter parameters; returns only `{ topHobbies, topNationalities }`.
-
-### `GET /api/health`
-Returns `{ "status": "ok" }`. Used by the Docker health check.
+It returns `{ data, pagination, facets }`. Bad values return **400**.
+Also: `GET /api/users/facets` (facets only) and `GET /api/health`.
 
 ### Filter logic
-All three filters share one `WHERE` builder (`buildFilterConditions` in
-`server/src/repositories/user.repository.ts`), used by the list, the total count and the facets.
-
-1. **Text search**
+1. **Text search**:
    ```sql
-   (u.first_name LIKE ? ESCAPE '\' OR u.last_name LIKE ? ESCAPE '\'
-     OR (u.first_name || ' ' || u.last_name) LIKE ? ESCAPE '\')
+   (u.first_name LIKE ? OR u.last_name LIKE ? OR (u.first_name || ' ' || u.last_name) LIKE ?)
    ```
-   `%` and `_` typed by the user are escaped, so they match literally.
-2. **Nationalities (OR)**
+2. **Nationalities (OR)**:
    ```sql
    u.nationality IN (?, ?, ...)
    ```
-3. **Hobbies (AND)** — users who have *every* selected hobby:
+3. **Hobbies (AND)**, meaning users who have *all* selected hobbies:
    ```sql
    u.id IN (
-     SELECT uh.user_id FROM user_hobbies uh
+     SELECT uh.user_id
+     FROM user_hobbies uh
      JOIN hobbies h ON h.id = uh.hobby_id
-     WHERE h.name IN (?, ?)          -- name is COLLATE NOCASE
+     WHERE h.name IN (?, ?)
      GROUP BY uh.user_id
      HAVING COUNT(DISTINCT uh.hobby_id) = ?
    )
    ```
-   Repeated values are removed first, so `hobbies=Chess,chess` counts as one hobby.
-4. **Top 20 facets** for the active text filter and filter state, sorted by count, then name:
-   - **Hobbies** apply every active filter (text + nationalities + hobbies).
-   - **Nationalities** apply the text and hobby filters but not the nationality selection itself.
-     Nationalities are OR'ed, so after picking "Emirati" the list must still show the other
-     nationalities and how many users each would add; otherwise one click would hide every
-     other choice. This is the standard "disjunctive facet" behaviour of search UIs.
-5. **Deterministic sort**
+4. **Top 20 facets**: the top 20 hobbies and nationalities are counted on the **currently filtered users**, so they always match the results. Nationality counts leave out your own nationality picks, so you can still add more.
+5. **Deterministic sorting**:
    ```sql
-   ORDER BY u.<sortField> [COLLATE NOCASE] <ASC|DESC>, u.id ASC
+   ORDER BY u.<sortField> <ASC|DESC>, u.id ASC
    ```
-   `id` breaks ties, so offset pagination never repeats or skips a user.
-   `sortField` is checked against a whitelist before it is placed in the SQL.
 
 ---
 
-## 4. Client
+## 4. Frontend Highlights
 
-- **Stack**: React 19, TypeScript, Vite 6, Tailwind CSS 4 (theme and shared classes in `src/index.css`), `lucide-react` icons.
-- **Components** are grouped by area under `src/components/`: `layout/`, `toolbar/`, `filters/`, `users/`, `states/`.
-- **User card** (`users/UserCard.tsx`, `users/HobbyChips.tsx`, `users/Avatar.tsx`):
+- **Stack**: React 19 + TypeScript + Vite + Tailwind CSS 4.
+- **User card**:
   ```text
   |----------------------------------|
   | avatar      first_name+last_name |
@@ -310,45 +163,34 @@ All three filters share one `WHERE` builder (`buildFilterConditions` in
   |             (2 hobbies) (+n)     |
   |----------------------------------|
   ```
-  - Up to 2 hobby badges; hobbies you are filtering by are shown first.
-  - `+n` opens a popover with the other hobbies (closes on outside click or Escape). It opens downward for cards near the top of the list so it is never cut off.
-  - Clicking a hobby or the nationality on a card toggles that filter.
-  - If an avatar fails to load, the card shows the user's initials.
-- **Virtualised infinite scroll** (`users/UserList.tsx`):
-  - `@tanstack/react-virtual`; only rows near the viewport are in the DOM.
-  - 1 column under 600 px, 2 under 1000 px, otherwise 3 (based on the list width, via `ResizeObserver`).
-  - The next page loads when the last rendered row is within 2 rows of the end.
-  - `overscan: 5` avoids blank rows during fast scrolling.
-- **URL-synced state** (`useUrlFilters.ts`, `filterParams.ts`):
-  - `q`, `nat`, `hob`, `sort`, `order` live in the query string; defaults are left out.
-  - Reloading or sharing the URL restores the same view.
-  - Filter and sort clicks add a history entry (Back/Forward step through them); typing replaces the entry.
-  - Invalid values in a hand-edited URL fall back to defaults.
-- **Data loading** (`useUsers.ts`):
-  - Any filter change restarts at page 1 and refreshes the list and the sidebar together.
-  - The previous request is aborted, so a slow old response can never overwrite new results.
-  - Search input is debounced by 300 ms.
-- **States**:
-  - Loading: skeleton cards on first load and on every filter change; spinner row while the next page loads.
-  - Empty: "No users found" with a "Clear all filters" button.
-  - Error: "Unable to load data" with "Try Again"; if a later page fails, the loaded cards stay and a retry row appears at the bottom.
-- **Responsive**: sticky sidebar on desktop (≥1024 px); below that, a "Filters" button opens a slide-in drawer (`filters/MobileFilterDrawer.tsx`, closes on Escape).
+  - Shows up to 2 hobbies; the rest appear as `+n`, which opens a popover.
+- **Virtualised infinite scroll**:
+  - Built with `@tanstack/react-virtual`.
+  - 1 column on mobile, 2 on tablet, 3 on desktop.
+  - Loads the next page when you scroll near the end.
+- **URL-synced state**: `q`, `nat`, `hob`, `sort` and `order` are kept in the URL, so reload, share and Back/Forward all work.
+- **Loading, empty and error states**: skeleton cards while loading, "Clear all filters" when nothing matches, and "Try Again" on errors.
 
 ---
 
-## 5. Evaluation focus
+## 5. Evaluation Focus
 
-| Focus | How it is met |
-|---|---|
-| Data persistence and API | Normalised SQLite with foreign keys and cascades, WAL, seed in a transaction, validated query params with 400s, central error handler |
-| Filtering, sorting, pagination, top 20 | One shared `WHERE` builder for list, count and facets; AND hobbies / OR nationalities; `id` tie-breaker; covered by API tests |
-| Smooth virtualised scroll | `@tanstack/react-virtual` with measured rows, overscan, prefetch 2 rows early, memoised cards |
-| URL-synced state | URL is the single source of truth; reload, share and Back/Forward all work |
-| Loading, empty, error states | Skeletons, spinner row, empty state with reset, error state with retry, inline retry for later pages |
-| Local and Docker setup | `npm install && npm run dev`; `docker compose up --build`; auto-seed on first start |
+### 1. Data persistence and API behaviour
+- **Current approach**: normalised SQLite with WAL mode, foreign keys, cascade deletes and a seed inside one transaction.
+- **Further scaling**: move to PostgreSQL with read replicas.
 
-### Next steps for production scale
-- **Search**: SQLite `FTS5` (or Meilisearch / Elasticsearch) for prefix and typo-tolerant search on millions of rows.
-- **Pagination**: keyset (cursor) pagination on `(sortField, id)` instead of `OFFSET` for very deep pages.
-- **Database**: PostgreSQL, or libSQL / LiteFS for replicated SQLite.
-- **Caching**: short-lived cache for facet queries keyed by the normalised filter string.
+### 2. Filtering, sorting, pagination and top 20 counts
+- **Filter rules**: hobbies are **AND**, nationalities are **OR**.
+- **Facet counts**: they use the same `WHERE` filter as the list, so they match the results.
+- **Determinism**: `id ASC` breaks ties, so pages never repeat or miss a user.
+- **Bigger data**: SQLite `FTS5` or Elasticsearch / Meilisearch for search on millions of users.
+
+### 3. Smooth infinite scrolling with virtualisation
+- **Current approach**: `@tanstack/react-virtual` with measured rows, so only visible cards are in the page.
+- **Optimisation**: `overscan: 5` prevents blank gaps during fast scrolling.
+
+### 4. URL-synced state
+- **Current approach**: a `useUrlFilters` hook keeps the filters in the URL, with no page reload.
+
+### 5. Local and Docker setup
+- **Current approach**: `npm install && npm run dev` locally, or one `docker compose up --build`, with an Nginx proxy and a persistent SQLite volume.
